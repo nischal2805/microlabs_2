@@ -7,6 +7,7 @@ export interface PatientData {
 	symptoms: string[];
 	age: number;
 	medical_history?: string;
+	parent_explanation?: string;
 }
 
 export interface TriageResponse {
@@ -47,6 +48,53 @@ export interface ComprehensiveTriageResponse {
 	
 	// Combined assessment
 	combined_reasoning: string;
+	
+	// Pediatric-specific fields
+	pediatric_considerations?: string[];
+	immediate_actions?: string[];
+	warning_signs?: string[];
+}
+
+export interface TranscriptionResponse {
+	text: string;
+	confidence: number;
+	language: string;
+}
+
+export interface SymptomHistoryEntry {
+	id?: string;
+	timestamp: string;
+	temperature: number;
+	symptoms: string[];
+	severity: string;
+	notes?: string;
+}
+
+export interface SymptomTrendResponse {
+	trend: "improving" | "worsening" | "stable" | "insufficient_data";
+	temperature_trend: string;
+	symptom_trend: string;
+	summary: string;
+	recommendations: string[];
+	analysis?: string;
+	pattern_detected?: string;
+}
+
+export interface SymptomCategory {
+	id: string;
+	label: string;
+}
+
+export interface SymptomItem {
+	id: string;
+	label: string;
+	category: string;
+}
+
+export interface SymptomsListResponse {
+	symptoms: SymptomItem[];
+	categories: SymptomCategory[];
+	red_flag_symptoms: string[];
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -238,3 +286,62 @@ export async function submitComprehensiveTriageAssessment(
 }
 
 export { APIError };
+
+export async function transcribeAudio(audioBlob: Blob): Promise<TranscriptionResponse> {
+	const formData = new FormData();
+	formData.append('audio', audioBlob, 'recording.webm');
+
+	// Get Firebase auth token if user is logged in
+	let token: string | null = null;
+	if (auth.currentUser) {
+		try {
+			token = await auth.currentUser.getIdToken();
+		} catch (error) {
+			console.warn("Failed to get auth token:", error);
+		}
+	}
+
+	const headers: Record<string, string> = {};
+	if (token) {
+		headers["Authorization"] = `Bearer ${token}`;
+	}
+
+	try {
+		const response = await fetch(`${API_BASE_URL}/api/transcribe`, {
+			method: 'POST',
+			headers,
+			body: formData,
+		});
+
+		if (!response.ok) {
+			const errorData = await response.json().catch(() => ({}));
+			throw new APIError(
+				response.status,
+				errorData.detail || `HTTP ${response.status}: ${response.statusText}`
+			);
+		}
+
+		return await response.json();
+	} catch (error) {
+		if (error instanceof APIError) {
+			throw error;
+		}
+		throw new APIError(0, `Transcription failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+	}
+}
+
+export async function analyzeSymptomTrend(
+	userId: string,
+	entries: SymptomHistoryEntry[]
+): Promise<SymptomTrendResponse> {
+	return apiRequest<SymptomTrendResponse>("/api/analyze-symptom-trend", {
+		method: "POST",
+		body: JSON.stringify({ user_id: userId, entries }),
+	});
+}
+
+export async function getAvailableSymptoms(): Promise<SymptomsListResponse> {
+	return apiRequest<SymptomsListResponse>("/api/symptoms", {
+		method: "GET",
+	});
+}

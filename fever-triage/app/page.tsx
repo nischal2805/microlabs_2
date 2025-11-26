@@ -34,10 +34,12 @@ export default function Home() {
 	const [demoData, setDemoData] = useState<Partial<PatientData> | null>(null);
 	const [showChatbot, setShowChatbot] = useState(false);
 	const [showProfileSetup, setShowProfileSetup] = useState(false);
+	const [lastSubmittedData, setLastSubmittedData] = useState<PatientData | null>(null);
 
 	const handleFormSubmit = async (patientData: PatientData, photo?: File) => {
 		setLoading(true);
 		setError(null);
+		setLastSubmittedData(patientData);
 
 		try {
 			// Use comprehensive assessment if photo is provided, otherwise use regular assessment
@@ -75,6 +77,7 @@ export default function Home() {
 		setError(null);
 		setDemoData(null);
 		setShowChatbot(false);
+		setLastSubmittedData(null);
 	};
 
 	const handleShowDashboard = () => {
@@ -222,7 +225,9 @@ export default function Home() {
 								<div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-md mb-6">
 									<div className="flex items-center">
 										<div className="flex-shrink-0">
-											<span className="text-xl">❌</span>
+											<svg className="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+											</svg>
 										</div>
 										<div className="ml-3">
 											<p className="text-sm text-red-700">{error}</p>
@@ -289,6 +294,9 @@ export default function Home() {
 									<ResultsDisplay
 										results={results}
 										onStartNewAssessment={handleStartNewAssessment}
+										patientAge={lastSubmittedData?.age}
+										submittedSymptoms={lastSubmittedData?.symptoms}
+										submittedTemperature={lastSubmittedData?.temperature}
 									/>
 
 									{/* Post-Assessment Actions */}

@@ -72,9 +72,9 @@ export default function TemperatureTracker({ currentTemp, onTemperatureAdd }: Te
     const current = readings[index].temperature;
     const previous = readings[index + 1].temperature;
     
-    if (current > previous) return '↗️';
-    if (current < previous) return '↘️';
-    return '➡️';
+    if (current > previous) return '[UP]';
+    if (current < previous) return '[DOWN]';
+    return '[--]';
   };
 
   const getTemperatureColor = (temp: number) => {

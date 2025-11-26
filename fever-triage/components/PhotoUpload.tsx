@@ -69,36 +69,33 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
   const startCamera = async () => {
     try {
       setError(null);
-      setCameraActive(true); // Set camera active immediately to show the UI
+      setCameraActive(true);
       
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           width: { ideal: 640, max: 1280 },
           height: { ideal: 480, max: 720 },
-          facingMode: 'user' // Front camera for self-portraits
+          facingMode: 'user'
         } 
       });
       
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         
-        // Wait for video to load metadata before playing
         videoRef.current.onloadedmetadata = () => {
           if (videoRef.current) {
             videoRef.current.play().catch((playError) => {
               console.warn('Video play failed:', playError);
-              // Still keep camera active even if autoplay fails
             });
           }
         };
 
-        // Also try to play immediately
         videoRef.current.play().catch((playError) => {
           console.warn('Immediate video play failed:', playError);
         });
       }
     } catch (err) {
-      setCameraActive(false); // Turn off camera active state on error
+      setCameraActive(false);
       setError('Could not access camera. Please use file upload instead or allow camera permissions.');
       console.error('Camera error:', err);
     }
@@ -113,14 +110,11 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
 
     if (!context) return;
 
-    // Set canvas size to video size
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
-    // Draw video frame to canvas
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Convert to blob and process
     canvas.toBlob(async (blob) => {
       if (blob) {
         const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
@@ -128,7 +122,6 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
       }
     }, 'image/jpeg', 0.8);
 
-    // Stop camera
     stopCamera();
   };
 
@@ -154,10 +147,10 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
     <div className="space-y-4">
       <div className="text-center">
         <h3 className="text-lg font-semibold text-gray-800 mb-2">
-          📸 Facial Analysis (Optional)
+          Child's Photo Analysis (Optional)
         </h3>
         <p className="text-sm text-gray-600 mb-4">
-          Upload or take a photo for AI-powered fatigue and fever indicator analysis
+          Upload or take a photo of your child for AI-powered health indicator analysis
         </p>
       </div>
 
@@ -178,7 +171,7 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             <label
               htmlFor="photo-upload"
               className={`
-                w-full py-3 px-4 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all
+                w-full py-3 px-4 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all block
                 ${disabled || uploading
                   ? 'border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed'
                   : 'border-blue-300 bg-blue-50 text-blue-600 hover:border-blue-400 hover:bg-blue-100'
@@ -186,7 +179,9 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
               `}
             >
               <div className="flex flex-col items-center space-y-2">
-                <span className="text-2xl">📁</span>
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
                 <span className="text-sm font-medium">
                   {uploading ? 'Analyzing...' : 'Upload Photo'}
                 </span>
@@ -208,23 +203,25 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             `}
           >
             <div className="flex flex-col items-center space-y-2">
-              <span className="text-2xl">📷</span>
+              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
               <span className="text-sm font-medium">Take Photo</span>
             </div>
           </button>
         </div>
       )}
 
-      {/* Enhanced Camera View */}
+      {/* Camera View */}
       {cameraActive && (
         <div className="bg-gray-900 rounded-xl p-6 space-y-4">
           <div className="text-center">
-            <h4 className="text-white font-semibold mb-2">📷 Camera Active</h4>
-            <p className="text-gray-300 text-sm">Position your face clearly in the frame</p>
+            <h4 className="text-white font-semibold mb-2">Camera Active</h4>
+            <p className="text-gray-300 text-sm">Position your child's face clearly in the frame</p>
           </div>
           
           <div className="relative mx-auto max-w-lg">
-            {/* Video with professional styling */}
             <div className="relative rounded-2xl overflow-hidden bg-black shadow-2xl border-4 border-gray-700">
               <video
                 ref={videoRef}
@@ -236,26 +233,22 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                   minHeight: '320px',
                   maxHeight: '480px',
                   backgroundColor: 'black',
-                  transform: 'scaleX(-1)' // Mirror for selfie mode
+                  transform: 'scaleX(-1)'
                 }}
               />
               
-              {/* Face detection overlay */}
               <div className="absolute inset-0 pointer-events-none">
-                {/* Corner guides for face positioning */}
                 <div className="absolute top-1/4 left-1/4 right-1/4 bottom-1/4 border-2 border-green-400 border-dashed rounded-full opacity-50"></div>
                 
-                {/* Top instruction overlay */}
                 <div className="absolute top-4 left-4 right-4 bg-black bg-opacity-70 text-white text-sm p-3 rounded-lg text-center">
                   <div className="flex items-center justify-center space-x-2">
                     <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                    <span>Keep your face in the circle • Ensure good lighting</span>
+                    <span>Keep face in the circle - Ensure good lighting</span>
                   </div>
                 </div>
 
-                {/* Bottom tips */}
                 <div className="absolute bottom-4 left-4 right-4 bg-black bg-opacity-70 text-white text-xs p-2 rounded text-center">
-                  💡 Tips: Remove glasses, look straight, avoid shadows
+                  Tips: Clear view of child's face, good lighting, look at camera
                 </div>
               </div>
             </div>
@@ -268,11 +261,10 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
               onClick={stopCamera}
               className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-full font-medium transition-all duration-200 shadow-lg flex items-center space-x-2"
             >
-              <span>❌</span>
+              <span>X</span>
               <span>Cancel</span>
             </button>
 
-            {/* Large capture button */}
             <button
               type="button"
               onClick={capturePhoto}
@@ -284,24 +276,14 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                 ${uploading ? 'animate-pulse' : ''}
               `}
             >
-              <span className="text-2xl">📸</span>
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
               <span>{uploading ? 'Processing...' : 'Capture'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                // Toggle camera (for switching front/back camera in future)
-                console.log('Camera settings');
-              }}
-              className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-full font-medium transition-all duration-200 shadow-lg flex items-center space-x-2"
-            >
-              <span>⚙️</span>
-              <span>Settings</span>
             </button>
           </div>
 
-          {/* Status indicators */}
           <div className="text-center space-y-2">
             <div className="flex justify-center items-center space-x-4 text-sm">
               <div className="flex items-center space-x-1 text-green-400">
@@ -313,21 +295,17 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                 <span>AI Ready</span>
               </div>
             </div>
-            <p className="text-gray-400 text-xs">
-              The AI will analyze your facial appearance for fatigue and fever indicators
-            </p>
           </div>
         </div>
       )}
 
-      {/* Hidden canvas for photo capture */}
       <canvas ref={canvasRef} className="hidden" />
 
       {/* Loading State */}
       {uploading && (
         <div className="text-center py-4">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
-          <p className="text-sm text-gray-600">Analyzing facial indicators...</p>
+          <p className="text-sm text-gray-600">Analyzing photo...</p>
         </div>
       )}
 
@@ -338,12 +316,11 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
         </div>
       )}
 
-      {/* Enhanced Preview and Analysis Results */}
+      {/* Preview and Analysis Results */}
       {preview && analysis && (
         <div className="bg-gradient-to-br from-green-50 to-emerald-100 rounded-xl p-6 space-y-6 border border-green-200">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
-              <span className="text-2xl">🎯</span>
               <h4 className="font-bold text-gray-800 text-lg">AI Analysis Complete</h4>
             </div>
             <button
@@ -351,11 +328,10 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
               onClick={clearPhoto}
               className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded-full text-sm transition-colors duration-200"
             >
-              ✕ Clear
+              X Clear
             </button>
           </div>
 
-          {/* Enhanced Photo Preview */}
           <div className="text-center">
             <div className="relative inline-block">
               <img
@@ -364,20 +340,18 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                 className="max-w-64 max-h-64 mx-auto rounded-2xl shadow-2xl border-4 border-white"
               />
               <div className="absolute -top-2 -right-2 bg-green-500 text-white rounded-full p-2 shadow-lg">
-                <span className="text-sm font-bold">✓</span>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                </svg>
               </div>
             </div>
           </div>
 
-          {/* Enhanced Analysis Results */}
           <div className="space-y-6">
-            {/* Confidence Score with visual indicator */}
+            {/* Confidence Score */}
             <div className="bg-white rounded-lg p-4 shadow-md">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-bold text-gray-700 flex items-center space-x-1">
-                  <span>🎯</span>
-                  <span>AI Confidence:</span>
-                </span>
+                <span className="text-sm font-bold text-gray-700">AI Confidence:</span>
                 <span className="text-lg font-bold text-blue-600">
                   {Math.round(analysis.confidence_score * 100)}%
                 </span>
@@ -394,7 +368,6 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             {analysis.fatigue_indicators.length > 0 && (
               <div className="bg-white rounded-lg p-4 shadow-md">
                 <div className="flex items-center space-x-2 mb-3">
-                  <span className="text-lg">😴</span>
                   <span className="text-sm font-bold text-gray-700">Fatigue Indicators:</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -403,7 +376,7 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                       key={index}
                       className="flex items-center space-x-2 bg-yellow-50 border border-yellow-200 rounded-lg p-2"
                     >
-                      <span className="w-2 h-2 bg-yellow-500 rounded-full"></span>
+                      <span className="w-2 h-2 bg-yellow-500 rounded-full flex-shrink-0"></span>
                       <span className="text-sm text-yellow-800 font-medium">{indicator}</span>
                     </div>
                   ))}
@@ -415,7 +388,6 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             {analysis.fever_indicators.length > 0 && (
               <div className="bg-white rounded-lg p-4 shadow-md">
                 <div className="flex items-center space-x-2 mb-3">
-                  <span className="text-lg">🌡️</span>
                   <span className="text-sm font-bold text-gray-700">Fever Indicators:</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -424,7 +396,7 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
                       key={index}
                       className="flex items-center space-x-2 bg-red-50 border border-red-200 rounded-lg p-2"
                     >
-                      <span className="w-2 h-2 bg-red-500 rounded-full"></span>
+                      <span className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0"></span>
                       <span className="text-sm text-red-800 font-medium">{indicator}</span>
                     </div>
                   ))}
@@ -435,7 +407,6 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             {/* Overall Health Appearance */}
             <div className="bg-white rounded-lg p-4 shadow-md">
               <div className="flex items-center space-x-2 mb-3">
-                <span className="text-lg">👁️</span>
                 <span className="text-sm font-bold text-gray-700">Overall Assessment:</span>
               </div>
               <div className="bg-gray-50 rounded-lg p-3 border-l-4 border-blue-500">
@@ -449,13 +420,12 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
             {analysis.recommendations.length > 0 && (
               <div className="bg-white rounded-lg p-4 shadow-md">
                 <div className="flex items-center space-x-2 mb-3">
-                  <span className="text-lg">💡</span>
                   <span className="text-sm font-bold text-gray-700">AI Recommendations:</span>
                 </div>
                 <div className="space-y-3">
                   {analysis.recommendations.map((rec: string, index: number) => (
                     <div key={index} className="flex items-start space-x-3 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                      <div className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold mt-0.5">
+                      <div className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold mt-0.5 flex-shrink-0">
                         {index + 1}
                       </div>
                       <p className="text-sm text-blue-800 leading-relaxed flex-1">{rec}</p>
@@ -468,28 +438,39 @@ export default function PhotoUpload({ onAnalysisComplete, onPhotoCapture, disabl
         </div>
       )}
 
-      {/* Enhanced Instructions */}
+      {/* Instructions */}
       <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-200">
         <div className="text-center space-y-2">
           <div className="flex items-center justify-center space-x-2 text-blue-600">
-            <span>ℹ️</span>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
             <span className="font-semibold text-sm">Photo Analysis Guidelines</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-gray-600">
             <div className="flex items-center space-x-2">
-              <span>💡</span>
+              <svg className="w-4 h-4 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
               <span>Good lighting recommended</span>
             </div>
             <div className="flex items-center space-x-2">
-              <span>👁️</span>
+              <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
               <span>Clear face view, front-facing</span>
             </div>
             <div className="flex items-center space-x-2">
-              <span>🚫</span>
+              <svg className="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+              </svg>
               <span>Remove glasses/obstructions</span>
             </div>
             <div className="flex items-center space-x-2">
-              <span>🔒</span>
+              <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
               <span>Secure processing, not stored</span>
             </div>
           </div>

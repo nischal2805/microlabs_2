@@ -11,50 +11,50 @@ interface DemoCase {
 
 const demoCases: DemoCase[] = [
   {
-    name: 'Common Cold',
-    description: 'Mild viral infection',
+    name: 'Mild Cold - Toddler',
+    description: '2-year-old with common cold',
     data: {
-      temperature: 99.8,
-      duration_hours: 24,
-      age: 28,
-      symptoms: ['sore throat', 'runny nose'],
-      medical_history: 'No significant medical history'
+      temperature: 100.2,
+      duration_hours: 12,
+      age: 2,
+      symptoms: ['runny_nose', 'cough', 'loss_of_appetite'],
+      medical_history: 'No known allergies, vaccinations up to date'
     },
     color: 'bg-green-500 hover:bg-green-600'
   },
   {
-    name: 'Flu',
-    description: 'Moderate flu symptoms',
+    name: 'Flu - School Age',
+    description: '7-year-old with flu symptoms',
     data: {
       temperature: 102.5,
-      duration_hours: 18,
-      age: 45,
-      symptoms: ['body aches', 'chills', 'headache', 'fatigue'],
-      medical_history: 'Healthy adult'
+      duration_hours: 24,
+      age: 7,
+      symptoms: ['body_pain', 'chills', 'headache', 'weakness', 'not_playing'],
+      medical_history: 'Healthy child, no medications'
     },
     color: 'bg-yellow-500 hover:bg-yellow-600'
   },
   {
-    name: 'Pneumonia',
-    description: 'Possible bacterial pneumonia',
+    name: 'Ear Infection - Infant',
+    description: '10-month-old baby, very fussy',
     data: {
-      temperature: 103.8,
-      duration_hours: 48,
-      age: 67,
-      symptoms: ['chest pain', 'cough', 'difficulty breathing'],
-      medical_history: 'History of COPD, current smoker'
+      temperature: 103.2,
+      duration_hours: 18,
+      age: 0,
+      symptoms: ['ear_pain', 'crying_more', 'irritability', 'loss_of_appetite', 'restlessness'],
+      medical_history: 'Born full-term, no prior ear infections'
     },
     color: 'bg-orange-500 hover:bg-orange-600'
   },
   {
-    name: 'Critical Sepsis',
-    description: 'Potential sepsis - emergency',
+    name: 'Critical - Seek Care Now',
+    description: '4-year-old with severe symptoms',
     data: {
-      temperature: 105.0,
-      duration_hours: 8,
-      age: 55,
-      symptoms: ['confusion', 'rapid heartbeat', 'chills', 'dizziness'],
-      medical_history: 'Diabetes, recent UTI'
+      temperature: 104.5,
+      duration_hours: 6,
+      age: 4,
+      symptoms: ['difficulty_breathing', 'drowsiness', 'vomiting', 'confusion', 'inconsolable'],
+      medical_history: 'History of febrile seizures'
     },
     color: 'bg-red-500 hover:bg-red-600 animate-pulse'
   }

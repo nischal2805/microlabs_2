@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException, Depends, Header, File, UploadFile, F
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, validator
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 import os
 import json
 import logging
@@ -12,6 +12,9 @@ import base64
 from PIL import Image
 import io
 from dotenv import load_dotenv
+from datetime import datetime, timedelta
+import tempfile
+import uuid
 
 # Import Firebase Admin (will initialize if configured)
 FIREBASE_AVAILABLE = False
@@ -102,12 +105,149 @@ class PatientData(BaseModel):
     symptoms: List[str] = Field(..., description="List of symptoms")
     age: int = Field(..., ge=0, le=120, description="Patient age in years")
     medical_history: Optional[str] = Field(None, description="Optional medical history")
+    parent_explanation: Optional[str] = Field(None, description="Parent's verbal description of child's condition")
 
     @validator('temperature')
     def validate_temperature(cls, v):
         if v < 95.0 or v > 110.0:
             raise ValueError('Temperature must be between 95.0 and 110.0 Fahrenheit')
         return v
+
+# Pediatric-specific thresholds and red flag rules
+PEDIATRIC_THRESHOLDS = {
+    "infant": {"low": 100.4, "moderate": 101.3, "high": 103.0, "critical": 104.0},
+    "toddler": {"low": 100.4, "moderate": 102.0, "high": 103.5, "critical": 104.5},
+    "child": {"low": 100.4, "moderate": 102.2, "high": 104.0, "critical": 105.0}
+}
+
+# Critical red flag symptoms requiring immediate attention
+RED_FLAG_SYMPTOMS = [
+    "difficulty breathing", "breathing difficulty", "trouble breathing", "hard to breathe",
+    "seizure", "convulsion", "fits", "shaking uncontrollably",
+    "not responding", "unresponsive", "unconscious", "won't wake up",
+    "stiff neck", "neck stiffness", "cannot bend neck",
+    "severe headache", "worst headache",
+    "rash that doesn't fade", "purple spots", "petechiae",
+    "not urinating", "no wet diapers", "dry diapers for 8 hours",
+    "no tears when crying", "dry mouth", "sunken eyes",
+    "bulging fontanelle", "soft spot bulging",
+    "blue lips", "blue fingernails", "cyanosis", "turning blue",
+    "extreme drowsiness", "very sleepy", "lethargic", "hard to wake",
+    "severe vomiting", "vomiting blood", "blood in vomit",
+    "blood in stool", "bloody diarrhea",
+    "severe stomach pain", "rigid abdomen",
+    "inconsolable crying", "high pitched cry",
+    "confusion", "acting confused", "not making sense"
+]
+
+# Parental concern markers that should elevate severity
+PARENTAL_CONCERN_MARKERS = [
+    "very worried", "something is wrong", "never seen like this",
+    "getting worse", "deteriorating", "scared", "frightened",
+    "different from usual", "not normal", "acting strange"
+]
+
+def get_age_category(age: int) -> str:
+    if age < 1:
+        return "infant"
+    elif age < 3:
+        return "toddler"
+    else:
+        return "child"
+
+def check_red_flags(symptoms: List[str], parent_explanation: str = "", temperature: float = 0) -> Dict[str, Any]:
+    """Check for red flag symptoms and return detailed analysis"""
+    found_flags = []
+    all_text = " ".join(symptoms).lower() + " " + (parent_explanation or "").lower()
+    
+    for flag in RED_FLAG_SYMPTOMS:
+        if flag in all_text:
+            found_flags.append(flag)
+    
+    # Check for parental concern markers
+    parental_concerns = []
+    for marker in PARENTAL_CONCERN_MARKERS:
+        if marker in all_text:
+            parental_concerns.append(marker)
+    
+    # Temperature-based red flags
+    temp_red_flag = False
+    if temperature >= 105.0:
+        found_flags.append("dangerously high temperature (105F or above)")
+        temp_red_flag = True
+    elif temperature >= 104.0:
+        found_flags.append("very high temperature (104F or above)")
+    
+    is_critical = len(found_flags) > 0 or temp_red_flag
+    
+    return {
+        "is_critical": is_critical,
+        "red_flags": found_flags,
+        "parental_concerns": parental_concerns,
+        "requires_immediate_attention": len(found_flags) >= 2 or temp_red_flag
+    }
+
+def calculate_pediatric_severity(patient_data: PatientData, red_flag_analysis: Dict) -> str:
+    """Calculate severity using pediatric-specific rules"""
+    # If red flags detected, return CRITICAL
+    if red_flag_analysis["is_critical"] and red_flag_analysis["requires_immediate_attention"]:
+        return "CRITICAL"
+    
+    age_category = get_age_category(patient_data.age)
+    thresholds = PEDIATRIC_THRESHOLDS[age_category]
+    
+    severity_score = 0
+    
+    # Temperature scoring
+    if patient_data.temperature >= thresholds["critical"]:
+        severity_score += 4
+    elif patient_data.temperature >= thresholds["high"]:
+        severity_score += 3
+    elif patient_data.temperature >= thresholds["moderate"]:
+        severity_score += 2
+    elif patient_data.temperature >= thresholds["low"]:
+        severity_score += 1
+    
+    # Duration scoring
+    if patient_data.duration_hours > 72:
+        severity_score += 2
+    elif patient_data.duration_hours > 48:
+        severity_score += 1.5
+    elif patient_data.duration_hours > 24:
+        severity_score += 1
+    
+    # Age adjustment (younger = more vulnerable)
+    if patient_data.age < 1:
+        severity_score += 2
+    elif patient_data.age <= 3:
+        severity_score += 1
+    elif patient_data.age <= 5:
+        severity_score += 0.5
+    
+    # Symptom count
+    symptom_count = len(patient_data.symptoms)
+    if symptom_count >= 5:
+        severity_score += 2
+    elif symptom_count >= 3:
+        severity_score += 1
+    
+    # Parental concern adds to score
+    if red_flag_analysis.get("parental_concerns"):
+        severity_score += 1
+    
+    # Red flags without immediate attention still elevate
+    if red_flag_analysis.get("red_flags"):
+        severity_score += len(red_flag_analysis["red_flags"]) * 0.5
+    
+    # Map to severity
+    if severity_score >= 7:
+        return "CRITICAL"
+    elif severity_score >= 5:
+        return "HIGH"
+    elif severity_score >= 3:
+        return "MEDIUM"
+    else:
+        return "LOW"
 
 class TriageResponse(BaseModel):
     severity: str = Field(..., description="Severity level: LOW/MEDIUM/HIGH/CRITICAL")
@@ -146,6 +286,46 @@ class ComprehensiveTriageResponse(BaseModel):
     
     # Combined assessment
     combined_reasoning: str = Field(..., description="Combined assessment reasoning including visual and symptom analysis")
+    
+    # Pediatric-specific fields
+    pediatric_considerations: Optional[List[str]] = Field(None, description="Age-specific considerations")
+    immediate_actions: Optional[List[str]] = Field(None, description="Immediate actions to take")
+    warning_signs: Optional[List[str]] = Field(None, description="Signs that require immediate medical attention")
+
+class SymptomHistoryEntry(BaseModel):
+    timestamp: str = Field(..., description="ISO timestamp of the entry")
+    temperature: float
+    symptoms: List[str]
+    severity: str
+    notes: Optional[str] = None
+
+class SymptomHistoryRequest(BaseModel):
+    user_id: str
+    entries: List[SymptomHistoryEntry]
+
+class SymptomTrendResponse(BaseModel):
+    trend: str = Field(..., description="IMPROVING, WORSENING, STABLE, or INSUFFICIENT_DATA")
+    temperature_trend: str
+    symptom_trend: str
+    summary: str
+    recommendations: List[str]
+
+class TranscriptionResponse(BaseModel):
+    text: str
+    confidence: float
+    language: str
+
+class PediatricFacialAnalysisResponse(BaseModel):
+    fatigue_indicators: List[str]
+    fever_indicators: List[str]
+    hydration_status: str
+    alertness_level: str
+    discomfort_signs: List[str]
+    irritability_indicators: List[str]
+    overall_health_appearance: str
+    confidence_score: float
+    recommendations: List[str]
+    requires_attention: bool
 
 # Firebase Authentication Dependencies
 security = HTTPBearer(auto_error=False)
@@ -738,6 +918,214 @@ async def health_check():
         }
     }
 
+@app.post("/api/transcribe", response_model=TranscriptionResponse)
+async def transcribe_audio(
+    audio: UploadFile = File(...),
+    user: Optional[dict] = Depends(get_current_user)
+):
+    """Transcribe audio using OpenAI Whisper API - English only"""
+    
+    if not audio.content_type or not audio.content_type.startswith('audio/'):
+        raise HTTPException(status_code=400, detail="File must be an audio file")
+    
+    if not OPENAI_API_KEY:
+        raise HTTPException(status_code=500, detail="Transcription service not configured")
+    
+    try:
+        # Save uploaded file temporarily
+        content = await audio.read()
+        
+        # Create temp file with proper extension
+        suffix = ".webm" if "webm" in (audio.content_type or "") else ".wav"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+            temp_file.write(content)
+            temp_file_path = temp_file.name
+        
+        # Transcribe using Whisper
+        with open(temp_file_path, "rb") as audio_file:
+            transcript = openai_client.audio.transcriptions.create(
+                model="whisper-1",
+                file=audio_file,
+                language="en",  # English only as per requirement
+            )
+        
+        # Clean up temp file
+        os.unlink(temp_file_path)
+        
+        return TranscriptionResponse(
+            text=transcript.text,
+            confidence=0.95,  # Whisper doesn't provide confidence
+            language="en"
+        )
+        
+    except Exception as e:
+        logger.error(f"Transcription error: {e}")
+        # Clean up temp file if it exists
+        if 'temp_file_path' in locals():
+            try:
+                os.unlink(temp_file_path)
+            except:
+                pass
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
+
+@app.post("/api/analyze-symptom-trend", response_model=SymptomTrendResponse)
+async def analyze_symptom_trend(
+    request: SymptomHistoryRequest,
+    user: Optional[dict] = Depends(get_current_user)
+):
+    """Analyze symptom history to detect trends over time"""
+    
+    if len(request.entries) < 2:
+        return SymptomTrendResponse(
+            trend="INSUFFICIENT_DATA",
+            temperature_trend="INSUFFICIENT_DATA",
+            symptom_trend="INSUFFICIENT_DATA",
+            summary="At least 2 entries are needed to analyze trends.",
+            recommendations=["Continue logging symptoms to track changes over time."]
+        )
+    
+    # Sort entries by timestamp
+    sorted_entries = sorted(request.entries, key=lambda x: x.timestamp)
+    
+    # Analyze temperature trend
+    temps = [e.temperature for e in sorted_entries]
+    temp_change = temps[-1] - temps[0]
+    avg_temp = sum(temps) / len(temps)
+    
+    if temp_change > 1.0:
+        temp_trend = "RISING"
+    elif temp_change < -1.0:
+        temp_trend = "FALLING"
+    else:
+        temp_trend = "STABLE"
+    
+    # Analyze symptom count trend
+    symptom_counts = [len(e.symptoms) for e in sorted_entries]
+    symptom_change = symptom_counts[-1] - symptom_counts[0]
+    
+    if symptom_change > 1:
+        symptom_trend = "WORSENING"
+    elif symptom_change < -1:
+        symptom_trend = "IMPROVING"
+    else:
+        symptom_trend = "STABLE"
+    
+    # Analyze severity progression
+    severity_order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+    severities = [severity_order.get(e.severity, 1) for e in sorted_entries]
+    severity_change = severities[-1] - severities[0]
+    
+    # Determine overall trend
+    if temp_trend == "FALLING" and symptom_trend in ["IMPROVING", "STABLE"] and severity_change <= 0:
+        overall_trend = "IMPROVING"
+    elif temp_trend == "RISING" or symptom_trend == "WORSENING" or severity_change > 0:
+        overall_trend = "WORSENING"
+    else:
+        overall_trend = "STABLE"
+    
+    # Generate recommendations based on trend
+    recommendations = []
+    if overall_trend == "WORSENING":
+        recommendations = [
+            "The condition appears to be worsening. Consider seeking medical attention.",
+            "Monitor symptoms closely and track any new symptoms.",
+            "Ensure adequate hydration and rest.",
+            "If fever exceeds 104F or new concerning symptoms appear, seek immediate care."
+        ]
+    elif overall_trend == "IMPROVING":
+        recommendations = [
+            "The condition appears to be improving. Continue current care.",
+            "Maintain good hydration and rest.",
+            "Continue monitoring until fully recovered.",
+            "If symptoms return or worsen, log them and consider medical consultation."
+        ]
+    else:
+        recommendations = [
+            "The condition appears stable. Continue monitoring.",
+            "Maintain hydration and rest as needed.",
+            "If no improvement in 48-72 hours, consider medical consultation.",
+            "Watch for any new or worsening symptoms."
+        ]
+    
+    # Build summary
+    latest = sorted_entries[-1]
+    earliest = sorted_entries[0]
+    duration_hours = 0
+    try:
+        start_time = datetime.fromisoformat(earliest.timestamp.replace('Z', '+00:00'))
+        end_time = datetime.fromisoformat(latest.timestamp.replace('Z', '+00:00'))
+        duration_hours = int((end_time - start_time).total_seconds() / 3600)
+    except:
+        pass
+    
+    summary = f"Over {len(sorted_entries)} entries ({duration_hours} hours): Temperature {temp_trend.lower()} (from {earliest.temperature}F to {latest.temperature}F). Symptoms {symptom_trend.lower()} ({symptom_counts[0]} to {symptom_counts[-1]} symptoms). Overall trend: {overall_trend}."
+    
+    return SymptomTrendResponse(
+        trend=overall_trend,
+        temperature_trend=temp_trend,
+        symptom_trend=symptom_trend,
+        summary=summary,
+        recommendations=recommendations
+    )
+
+@app.get("/api/symptoms")
+async def get_available_symptoms():
+    """Get available symptoms list with categories - simplified language for parents"""
+    return {
+        "symptoms": [
+            # Pain and Aches - simple language
+            {"id": "body_pain", "label": "Body pain or aching all over", "category": "pain"},
+            {"id": "headache", "label": "Headache", "category": "pain"},
+            {"id": "stomach_pain", "label": "Stomach or tummy pain", "category": "pain"},
+            {"id": "ear_pain", "label": "Ear pain", "category": "pain"},
+            {"id": "sore_throat", "label": "Sore throat or pain when swallowing", "category": "pain"},
+            {"id": "chest_pain", "label": "Chest pain or discomfort", "category": "pain"},
+            
+            # Breathing and Nose
+            {"id": "cough", "label": "Coughing", "category": "respiratory"},
+            {"id": "runny_nose", "label": "Runny or stuffy nose", "category": "respiratory"},
+            {"id": "difficulty_breathing", "label": "Trouble breathing or fast breathing", "category": "respiratory"},
+            {"id": "wheezing", "label": "Wheezing or whistling sound when breathing", "category": "respiratory"},
+            
+            # Stomach and Digestion
+            {"id": "vomiting", "label": "Throwing up or vomiting", "category": "digestive"},
+            {"id": "nausea", "label": "Feeling sick to stomach", "category": "digestive"},
+            {"id": "diarrhea", "label": "Loose or watery poop", "category": "digestive"},
+            {"id": "loss_of_appetite", "label": "Not wanting to eat or drink", "category": "digestive"},
+            
+            # General Symptoms
+            {"id": "chills", "label": "Feeling cold or having chills", "category": "general"},
+            {"id": "shivering", "label": "Shivering or shaking", "category": "general"},
+            {"id": "weakness", "label": "Feeling weak or very tired", "category": "general"},
+            {"id": "rash", "label": "Rash or spots on skin", "category": "general"},
+            {"id": "sweating", "label": "Sweating a lot", "category": "general"},
+            
+            # Behavior Changes - very important for children
+            {"id": "not_playing", "label": "Not playing or moving around like usual", "category": "behavioral"},
+            {"id": "crying_more", "label": "Crying more than usual", "category": "behavioral"},
+            {"id": "drowsiness", "label": "Very sleepy or hard to wake up", "category": "behavioral"},
+            {"id": "restlessness", "label": "Cannot sit still or very restless", "category": "behavioral"},
+            {"id": "irritability", "label": "Cranky or gets upset easily", "category": "behavioral"},
+            {"id": "clingy", "label": "Extra clingy or wants to be held", "category": "behavioral"},
+            {"id": "confusion", "label": "Seems confused or not making sense", "category": "behavioral"},
+            {"id": "inconsolable", "label": "Cannot be comforted or calmed down", "category": "behavioral"}
+        ],
+        "categories": [
+            {"id": "pain", "label": "Pain and Aches"},
+            {"id": "respiratory", "label": "Breathing and Nose"},
+            {"id": "digestive", "label": "Stomach Problems"},
+            {"id": "general", "label": "Other Symptoms"},
+            {"id": "behavioral", "label": "Behavior Changes"}
+        ],
+        "red_flag_symptoms": [
+            "difficulty_breathing",
+            "confusion",
+            "drowsiness",
+            "inconsolable",
+            "chest_pain"
+        ]
+    }
+
 @app.get("/api/test-providers")
 async def test_providers():
     """Test which AI providers are available"""
@@ -792,28 +1180,53 @@ async def triage_assessment(
 ):
     """
     Main triage endpoint that processes patient data and returns AI-powered assessment
+    Uses pediatric-specific rules for children under 12
     Optional authentication - works with or without auth token
     """
     try:
         # Log incoming request (without sensitive data)
         user_info = f"user: {user.get('email')}" if user else "anonymous user"
-        logger.info(f"Processing triage request for {user_info}, {patient_data.age}y patient with temp {patient_data.temperature}°F")
+        logger.info(f"Processing triage request for {user_info}, {patient_data.age}y patient with temp {patient_data.temperature}F")
+        
+        # Check for red flags first using pediatric rules
+        parent_text = patient_data.parent_explanation or patient_data.medical_history or ""
+        red_flag_analysis = check_red_flags(patient_data.symptoms, parent_text, patient_data.temperature)
+        
+        # If critical red flags detected, return immediately
+        if red_flag_analysis["requires_immediate_attention"]:
+            logger.warning(f"CRITICAL: Red flags detected: {red_flag_analysis['red_flags']}")
+            return TriageResponse(
+                severity="CRITICAL",
+                diagnosis_suggestions=["Requires immediate medical evaluation - red flag symptoms detected"],
+                recommended_action="SEEK EMERGENCY CARE IMMEDIATELY. Do not wait. Call emergency services or go to the nearest emergency room.",
+                clinical_explanation=f"Critical symptoms detected that require immediate medical attention: {', '.join(red_flag_analysis['red_flags'])}. These symptoms can indicate serious conditions that need urgent evaluation.",
+                red_flags=red_flag_analysis["red_flags"],
+                confidence_score=0.95
+            )
+        
+        # Calculate pediatric severity
+        calculated_severity = calculate_pediatric_severity(patient_data, red_flag_analysis)
         
         # Get AI assessment (with built-in fallback)
         assessment = await get_ai_triage_assessment(patient_data)
         
-        # Additional safety checks
-        if patient_data.temperature >= 104.0 and assessment.severity not in ["HIGH", "CRITICAL"]:
-            assessment.severity = "CRITICAL"
-            assessment.red_flags.append("Dangerously high fever (≥104°F)")
-            logger.warning(f"Upgraded severity to CRITICAL due to high temperature: {patient_data.temperature}°F")
+        # Override AI severity if pediatric rules indicate higher severity
+        severity_order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+        if severity_order.get(calculated_severity, 0) > severity_order.get(assessment.severity, 0):
+            assessment.severity = calculated_severity
+            logger.info(f"Upgraded severity to {calculated_severity} based on pediatric rules")
         
-        # Check for critical symptoms
-        critical_symptoms = ["confusion", "stiff neck", "difficulty breathing", "chest pain", "rapid heartbeat"]
-        if any(symptom.lower() in [s.lower() for s in patient_data.symptoms] for symptom in critical_symptoms):
-            if assessment.severity == "LOW":
-                assessment.severity = "MEDIUM"
-                logger.info("Upgraded severity due to concerning symptoms")
+        # Add any detected red flags to assessment
+        if red_flag_analysis["red_flags"]:
+            for flag in red_flag_analysis["red_flags"]:
+                if flag not in assessment.red_flags:
+                    assessment.red_flags.append(flag)
+        
+        # Additional safety checks for high temperature
+        if patient_data.temperature >= 104.0 and assessment.severity not in ["HIGH", "CRITICAL"]:
+            assessment.severity = "HIGH"
+            assessment.red_flags.append("High fever requiring close monitoring")
+            logger.warning(f"Upgraded severity to HIGH due to temperature: {patient_data.temperature}F")
         
         return assessment
         
@@ -897,7 +1310,8 @@ async def analyze_photo(
     user: Optional[dict] = Depends(get_current_user)
 ):
     """
-    Analyze facial photo for fatigue and fever indicators using Gemini Vision
+    Analyze facial photo for pediatric fatigue, fever, and illness indicators using Gemini Vision
+    Enhanced for child-specific indicators like irritability, lethargy, and discomfort
     """
     try:
         if not GEMINI_API_KEY:
@@ -913,7 +1327,7 @@ async def analyze_photo(
             raise HTTPException(status_code=400, detail="File too large (max 10MB)")
         
         user_info = f"user: {user.get('email')}" if user else "anonymous user"
-        logger.info(f"Processing photo analysis for {user_info}")
+        logger.info(f"Processing pediatric photo analysis for {user_info}")
         
         # Convert image to base64
         try:
@@ -941,41 +1355,68 @@ async def analyze_photo(
             logger.error(f"Image processing error: {e}")
             raise HTTPException(status_code=400, detail="Invalid image file")
         
-        # Create analysis prompt
-        analysis_prompt = """You are a medical AI assistant analyzing facial appearance for signs of fatigue and fever. 
+        # Enhanced pediatric analysis prompt
+        analysis_prompt = """You are a pediatric medical AI assistant analyzing a child's facial appearance for signs of illness.
 
-Please analyze this facial photo for:
+Analyze this photo for CHILD-SPECIFIC indicators:
 
-1. FATIGUE INDICATORS:
-   - Dark circles under eyes
-   - Droopy or heavy eyelids
-   - Pale or dull skin tone
-   - Overall tired appearance
-   - Lack of alertness in facial expression
+1. FATIGUE INDICATORS (look for):
+   - Dark circles or puffiness under eyes
+   - Heavy or droopy eyelids
+   - Pale or grayish skin tone
+   - Dull or glazed expression
+   - Lack of engagement or alertness
+   - Listless appearance
 
-2. FEVER INDICATORS:
+2. FEVER INDICATORS (look for):
    - Flushed or red cheeks
-   - Sweaty or shiny appearance
-   - Glassy or unfocused eyes
-   - Overall warm/heated appearance
-   - Signs of discomfort
+   - Sweaty or clammy appearance
+   - Glassy, unfocused, or watery eyes
+   - Overall feverish appearance
+   - Skin that looks hot or irritated
 
-3. OVERALL HEALTH APPEARANCE:
-   - General wellness assessment
-   - Alertness level
-   - Skin condition
-   - Hydration signs
+3. HYDRATION STATUS (look for):
+   - Dry or cracked lips
+   - Sunken eyes
+   - Pale complexion
+   - Dull skin without normal luster
+   - Dry-looking skin
+
+4. ALERTNESS LEVEL (assess):
+   - Eyes open and responsive vs sleepy
+   - Facial muscle tone (relaxed vs tense)
+   - Overall engagement level
+   - Signs of consciousness concerns
+
+5. DISCOMFORT SIGNS (look for):
+   - Grimacing or pain expression
+   - Furrowed brow
+   - Tense facial muscles
+   - Mouth positioning indicating distress
+   - Crying or about to cry appearance
+
+6. IRRITABILITY INDICATORS (look for):
+   - Frowning or unhappy expression
+   - Red or puffy eyes from crying
+   - Tense jaw or clenched expression
+   - Overall distressed appearance
 
 Please respond with ONLY a valid JSON object:
 {
     "fatigue_indicators": ["list of detected fatigue signs"],
     "fever_indicators": ["list of detected fever signs"],
-    "overall_health_appearance": "description of general appearance",
+    "overall_health_appearance": "detailed description of child's general appearance",
     "confidence_score": 0.75,
-    "recommendations": ["health recommendations based on appearance"]
+    "recommendations": ["actionable health recommendations for parents"]
 }
 
-Important: Base your assessment only on visible facial features. Do not make definitive medical diagnoses."""
+CRITICAL: Flag any signs that suggest:
+- Severe lethargy (unresponsive appearance)
+- Severe dehydration (sunken eyes, very dry lips)
+- Respiratory distress (visible breathing effort)
+- Extreme pallor or bluish coloring
+
+Base assessment only on visible features. Use simple language parents can understand."""
 
         # Call Gemini Vision API
         try:

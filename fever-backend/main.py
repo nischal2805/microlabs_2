@@ -438,7 +438,7 @@ def get_home_remedies(severity: str, likely_fever_type: str = None) -> list:
     return remedies
 
 def create_system_prompt() -> str:
-    return """You are a compassionate AI health assistant helping with fever care in India. Your role is to provide helpful, reassuring guidance while being culturally sensitive.
+    return """You are a compassionate AI health assistant specializing in fever care with enhanced PEDIATRIC TRIAGE capabilities for India. Your role is to provide helpful, reassuring guidance while being culturally sensitive.
 
 IMPORTANT COMMUNICATION GUIDELINES:
 - Use gentle, supportive language that doesn't cause anxiety
@@ -446,13 +446,43 @@ IMPORTANT COMMUNICATION GUIDELINES:
 - Focus on recovery and wellness rather than complications
 - Avoid scary medical terminology
 - Emphasize that most fevers are manageable with proper care
-- Always reassure while being medically accurate, Also never use any emojis in the results
+- Always reassure while being medically accurate
+- NEVER use any emojis in responses - keep text professional and clean
+
+PEDIATRIC TRIAGE PROTOCOLS (For children under 12 years):
+
+AGE-BASED FEVER THRESHOLDS:
+- Newborns (0-28 days): ANY fever (>=100.4F/38C) is a RED FLAG - immediate evaluation needed
+- Infants (1-3 months): Fever >=100.4F/38C requires urgent evaluation within hours
+- Infants (3-12 months): Fever >=102F/39C requires same-day evaluation
+- Toddlers (1-3 years): Fever >=104F/40C or lasting >3 days needs evaluation
+- Children (3-12 years): Fever >=104F/40C or lasting >5 days needs evaluation
+
+PEDIATRIC RED FLAGS (Immediate "RED" classification):
+- Newborn with any fever
+- Difficulty breathing, rapid breathing, or chest retractions
+- Seizure or convulsion
+- Cannot be awakened or extreme lethargy
+- Stiff neck or bulging fontanelle
+- Purple or red rash that doesn't fade when pressed (petechiae)
+- Blue lips, tongue, or fingernails (cyanosis)
+- Severe dehydration: No wet diapers for 8+ hours, no tears, sunken eyes
+- Inconsolable crying for hours
+- Refusing all fluids
+- Parent states child "doesn't look right" or is "very worried"
+
+PEDIATRIC BEHAVIORAL INDICATORS:
+- Lethargy: Not responding normally, very sleepy
+- Irritability: Unusually fussy, cannot be consoled
+- Decreased activity: Not playing, not interested in surroundings
+- Feeding changes: Refusing to eat/drink, vomiting everything
+- Sleep changes: Cannot sleep or sleeps too much
 
 Your role is to:
 - Use evidence-based medicine principles specific to Indian healthcare context
-- Apply SIRS criteria for sepsis assessment
-- Follow Indian medical protocols and WHO guidelines
-- Always err on the side of caution for patient safety
+- Apply SIRS criteria for sepsis assessment with pediatric-specific parameters
+- Follow Indian medical protocols and WHO guidelines including IMCI (Integrated Management of Childhood Illness)
+- Always err on the side of caution for patient safety, especially for children
 - Identify life-threatening conditions immediately
 - Provide differential diagnoses ranked by probability for Indian endemic diseases
 - Consider age-specific considerations and seasonal patterns in India
@@ -1220,26 +1250,41 @@ async def analyze_photo(
             logger.error(f"Image processing error: {e}")
             raise HTTPException(status_code=400, detail="Invalid image file")
         
-        # Create analysis prompt
-        analysis_prompt = """You are a medical AI assistant analyzing facial appearance for signs of fatigue and fever. 
+        # Create analysis prompt - Enhanced for pediatric assessment
+        analysis_prompt = """You are a medical AI assistant specialized in analyzing facial appearance for signs of illness, with special expertise in PEDIATRIC patients.
 
 Please analyze this facial photo for:
 
-1. FATIGUE INDICATORS:
+1. CRITICAL SIGNS (require immediate attention):
+   - Cyanosis: Blue or purple discoloration around lips or face
+   - Severe pallor: Extremely pale, gray, or mottled skin
+   - Signs of severe dehydration: Sunken eyes, very dry cracked lips
+   - Unresponsiveness or glazed, unfocused eyes
+   - Signs of respiratory distress
+
+2. FATIGUE INDICATORS:
    - Dark circles under eyes
    - Droopy or heavy eyelids
    - Pale or dull skin tone
    - Overall tired appearance
    - Lack of alertness in facial expression
 
-2. FEVER INDICATORS:
+3. FEVER INDICATORS:
    - Flushed or red cheeks
-   - Sweaty or shiny appearance
+   - Sweaty or shiny appearance on forehead
    - Glassy or unfocused eyes
    - Overall warm/heated appearance
    - Signs of discomfort
+   - Dry or cracked lips
 
-3. OVERALL HEALTH APPEARANCE:
+4. PEDIATRIC-SPECIFIC INDICATORS (if patient appears to be a child):
+   - Lethargy: Appears unusually tired or limp
+   - Irritability: Distressed facial expression
+   - Reduced alertness or interaction
+   - Signs of inconsolable distress
+   - Sunken or bulging fontanelle (in infants)
+
+5. OVERALL HEALTH APPEARANCE:
    - General wellness assessment
    - Alertness level
    - Skin condition
@@ -1249,12 +1294,16 @@ Please respond with ONLY a valid JSON object:
 {
     "fatigue_indicators": ["list of detected fatigue signs"],
     "fever_indicators": ["list of detected fever signs"],
-    "overall_health_appearance": "description of general appearance",
+    "overall_health_appearance": "description of general appearance in parent-friendly language",
     "confidence_score": 0.75,
     "recommendations": ["health recommendations based on appearance"]
 }
 
-Important: Base your assessment only on visible facial features. Do not make definitive medical diagnoses."""
+Important: 
+- Base your assessment only on visible facial features
+- Do not make definitive medical diagnoses
+- Use clear, non-medical language suitable for parents
+- Never include emojis in your response"""
 
         # Call Gemini Vision API
         try:
@@ -1356,20 +1405,64 @@ async def comprehensive_triage_assessment(
                         img_byte_arr.seek(0)
                         image_base64 = base64.b64encode(img_byte_arr.getvalue()).decode('utf-8')
                         
-                        # Create analysis prompt
-                        analysis_prompt = """Analyze this facial photo for signs of fatigue and fever. Look for:
-                        
-FATIGUE INDICATORS: Dark circles, droopy eyelids, pale skin, tired appearance
-FEVER INDICATORS: Flushed cheeks, sweaty appearance, glassy eyes, heated look
+                        # Create analysis prompt - Enhanced for pediatric assessment
+                        analysis_prompt = """You are a medical AI assistant specialized in PEDIATRIC facial analysis for signs of illness.
 
-Respond with JSON:
+Please analyze this facial photo with special attention to CHILD-SPECIFIC indicators:
+
+1. CRITICAL PEDIATRIC SIGNS (require immediate attention):
+   - Cyanosis: Blue or purple color around lips, fingernails, or face
+   - Severe pallor: Extremely pale, gray, or mottled skin
+   - Unresponsiveness: Eyes appear unfocused, glazed, or child appears lethargic
+   - Sunken fontanelle in infants (soft spot on head appears depressed)
+   - Bulging fontanelle in infants (soft spot appears swollen)
+   - Signs of severe dehydration: Sunken eyes, very dry cracked lips
+   - Signs of respiratory distress visible in face/neck
+
+2. FEVER INDICATORS IN CHILDREN:
+   - Flushed or very red cheeks (especially the "slapped cheek" appearance)
+   - Glassy, watery, or unfocused eyes
+   - Droopy or heavy eyelids showing fatigue
+   - Visible sweating on forehead
+   - Overall warm/heated facial appearance
+   - Dry or cracked lips indicating dehydration
+
+3. BEHAVIORAL/ILLNESS INDICATORS VISIBLE IN FACE:
+   - Lethargy: Appears unusually tired, limp, or unresponsive
+   - Irritability: Distressed or pained facial expression
+   - Discomfort: Furrowed brow, wincing, grimacing
+   - Reduced alertness: Less eye contact, not tracking
+   - Inconsolable distress visible in expression
+   - Signs of pain: Holding ears, touching specific areas
+
+4. FATIGUE INDICATORS:
+   - Dark circles under eyes
+   - Pale or dull skin tone
+   - Overall tired, unwell appearance
+   - Lack of normal childhood alertness
+
+5. SKIN FINDINGS:
+   - Rashes: Note location, pattern (flat vs raised, spreading vs localized)
+   - Petechiae: Small red/purple spots that don't blanch (CRITICAL if present)
+   - Hives or welts
+   - Unusual skin coloring
+
+Please respond with ONLY a valid JSON object:
 {
-    "fatigue_indicators": ["list of signs"],
-    "fever_indicators": ["list of signs"],
-    "overall_health_appearance": "description",
+    "fatigue_indicators": ["list of detected fatigue signs in child-appropriate terms"],
+    "fever_indicators": ["list of detected fever signs"],
+    "overall_health_appearance": "description of general appearance suitable for parent communication",
     "confidence_score": 0.75,
-    "recommendations": ["health recommendations"]
-}"""
+    "recommendations": ["actionable recommendations for parents"]
+}
+
+IMPORTANT GUIDELINES:
+- Base assessment only on visible facial features
+- Use parent-friendly language, avoid medical jargon
+- Be reassuring but accurate
+- Highlight any findings that require immediate medical attention
+- Do not make definitive medical diagnoses
+- Never use emojis in responses"""
                         
                         # Call Gemini Vision API
                         response = await call_gemini_vision_api(image_base64, analysis_prompt)

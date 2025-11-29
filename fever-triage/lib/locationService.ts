@@ -9,9 +9,9 @@ export class LocationService {
       }
 
       const options = {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0
+        enableHighAccuracy: false, // Reduced accuracy for faster response
+        timeout: 30000, // Increased timeout to 30 seconds
+        maximumAge: 300000 // Allow cached location up to 5 minutes old
       };
 
       navigator.geolocation.getCurrentPosition(

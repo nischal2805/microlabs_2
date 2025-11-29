@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { MapPin, Navigation, Search, Loader2, AlertCircle, Star, Clock, ExternalLink } from 'lucide-react';
+import { MapPin, Navigation, Search, Loader2, AlertCircle, Star, Clock, ExternalLink, MapPinned } from 'lucide-react';
 import { LocationService } from '../lib/locationService';
 import { PlacesService } from '../lib/placesService';
 import { DoctorSpecialtyService } from '../lib/doctorSpecialtyService';
@@ -19,6 +19,8 @@ export default function FindDoctors({ googleMapsLoaded }: FindDoctorsProps) {
   const [locationEnabled, setLocationEnabled] = useState(false);
   const [feverAnalysis, setFeverAnalysis] = useState<any>(null);
   const [isSmartSearch, setIsSmartSearch] = useState(false);
+  const [showManualLocation, setShowManualLocation] = useState(false);
+  const [manualAddress, setManualAddress] = useState('');
 
   useEffect(() => {
     if (googleMapsLoaded) {
@@ -51,18 +53,81 @@ export default function FindDoctors({ googleMapsLoaded }: FindDoctorsProps) {
     setError(null);
     
     try {
-      const hasPermission = await LocationService.requestLocationPermission();
-      if (!hasPermission) {
-        setError('Location permission denied. Please enable location access in your browser settings.');
+      // First check if geolocation is supported
+      if (!navigator.geolocation) {
+        setError('Geolocation is not supported by your browser. Please try using a different browser or device.');
         setLoading(false);
         return;
       }
 
+      console.log('Requesting location permission...');
       const location = await LocationService.getCurrentLocation();
+      console.log('Location obtained:', location);
+      
       setUserLocation(location);
       setLocationEnabled(true);
+      setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to get location');
+      console.error('Location error:', err);
+      const errorMessage = err instanceof Error ? err.message : 'Failed to get location';
+      
+      // Provide more specific error messages and solutions
+      if (errorMessage.includes('timeout')) {
+        setError('Location request timed out. This may be due to poor GPS signal. Try moving to an area with better signal or near a window.');
+      } else if (errorMessage.includes('denied')) {
+        setError('Location permission denied. Please click the location icon in your browser\'s address bar and allow location access, then try again.');
+      } else if (errorMessage.includes('unavailable')) {
+        setError('Location information is currently unavailable. Please check your device\'s location settings and try again.');
+      } else {
+        setError(`${errorMessage} Please ensure location services are enabled on your device and try again.`);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleManualLocationSubmit = async () => {
+    if (!manualAddress.trim()) {
+      setError('Please enter an address');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      if (!window.google || !window.google.maps) {
+        setError('Google Maps is not loaded. Please wait and try again.');
+        return;
+      }
+
+      // Use Google Geocoding API to convert address to coordinates
+      const geocoder = new window.google.maps.Geocoder();
+      const result = await new Promise<any[]>((resolve, reject) => {
+        geocoder.geocode({ address: manualAddress }, (results: any, status: any) => {
+          if (status === 'OK' && results) {
+            resolve(results);
+          } else {
+            reject(new Error(`Geocoding failed: ${status}`));
+          }
+        });
+      });
+
+      if (result.length > 0) {
+        const location = result[0].geometry.location;
+        setUserLocation({
+          lat: location.lat(),
+          lng: location.lng()
+        });
+        setLocationEnabled(true);
+        setShowManualLocation(false);
+        setError(null);
+      } else {
+        setError('Address not found. Please try a different address.');
+      }
+    } catch (err) {
+      console.error('Geocoding error:', err);
+      setError('Failed to find the address. Please check the address and try again.');
     } finally {
       setLoading(false);
     }
@@ -256,8 +321,49 @@ export default function FindDoctors({ googleMapsLoaded }: FindDoctorsProps) {
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-red-600" />
-              <span className="text-red-800">{error}</span>
+              <div className="flex-1">
+                <span className="text-red-800">{error}</span>
+                {!locationEnabled && error.includes('timeout') && (
+                  <div className="mt-2">
+                    <button
+                      onClick={() => setShowManualLocation(!showManualLocation)}
+                      className="text-blue-600 hover:text-blue-800 text-sm underline"
+                    >
+                      Try entering your address manually instead
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
+          </div>
+        )}
+
+        {showManualLocation && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <MapPinned className="w-5 h-5 text-blue-600" />
+              <span className="text-blue-800 font-medium">Enter your address manually</span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={manualAddress}
+                onChange={(e) => setManualAddress(e.target.value)}
+                placeholder="Enter your city, area, or full address..."
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                onKeyPress={(e) => e.key === 'Enter' && handleManualLocationSubmit()}
+              />
+              <button
+                onClick={handleManualLocationSubmit}
+                disabled={loading || !googleMapsLoaded}
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Search'}
+              </button>
+            </div>
+            <p className="text-sm text-blue-600">
+              Example: "Mumbai, Maharashtra" or "Times Square, New York"
+            </p>
           </div>
         )}
       </div>

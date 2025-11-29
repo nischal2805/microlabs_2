@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useCallback } from 'react';
-import { FacialAnalysisResponse, analyzePhoto, APIError } from '@/lib/api.ts';
+import { FacialAnalysisResponse, analyzePhoto, APIError } from '@/lib/api';
 
 interface PhotoUploadProps {
   onAnalysisComplete: (analysis: FacialAnalysisResponse) => void;
@@ -63,8 +63,6 @@ export default function PhotoUpload({ onAnalysisComplete, disabled = false }: Ph
   const startCamera = async () => {
     try {
       setError(null);
-      console.log('Starting camera...');
-      
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           width: { ideal: 640, max: 1280 },
@@ -73,80 +71,44 @@ export default function PhotoUpload({ onAnalysisComplete, disabled = false }: Ph
         } 
       });
       
-      console.log('Camera stream obtained');
-      
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         
         // Wait for video to load metadata before setting camera active
         videoRef.current.onloadedmetadata = () => {
-          console.log('Video metadata loaded');
           if (videoRef.current) {
-            videoRef.current.play().then(() => {
-              console.log('Video playing, setting camera active');
-              setCameraActive(true);
-            }).catch(err => {
-              console.error('Video play error:', err);
-              setError('Could not start video playback');
-            });
+            videoRef.current.play();
+            setCameraActive(true);
           }
         };
-
-        // Handle any video errors
-        videoRef.current.onerror = (err) => {
-          console.error('Video error:', err);
-          setError('Video playback error occurred');
-        };
       }
-    } catch (err: any) {
+    } catch (err) {
+      setError('Could not access camera. Please use file upload instead or allow camera permissions.');
       console.error('Camera error:', err);
-      let errorMessage = 'Could not access camera. ';
-      
-      if (err.name === 'NotAllowedError') {
-        errorMessage += 'Please allow camera permissions and try again.';
-      } else if (err.name === 'NotFoundError') {
-        errorMessage += 'No camera found on this device.';
-      } else if (err.name === 'NotSupportedError') {
-        errorMessage += 'Camera not supported by this browser.';
-      } else {
-        errorMessage += 'Please use file upload instead.';
-      }
-      
-      setError(errorMessage);
     }
   };
 
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) {
-      setError('Camera not ready for capture');
-      return;
-    }
+    if (!videoRef.current || !canvasRef.current) return;
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
 
-    if (!context) {
-      setError('Could not get canvas context');
-      return;
-    }
+    if (!context) return;
 
     // Set canvas size to video size
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
-    // Draw video frame to canvas (flip horizontally for selfie mode)
-    context.scale(-1, 1);
-    context.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
-    context.scale(-1, 1); // Reset scale
+    // Draw video frame to canvas
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     // Convert to blob and process
     canvas.toBlob(async (blob) => {
       if (blob) {
         const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
         await processPhoto(file);
-      } else {
-        setError('Failed to capture photo');
       }
     }, 'image/jpeg', 0.8);
 
@@ -200,7 +162,7 @@ export default function PhotoUpload({ onAnalysisComplete, disabled = false }: Ph
             <label
               htmlFor="photo-upload"
               className={`
-                w-full py-3 px-4 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all block
+                w-full py-3 px-4 border-2 border-dashed rounded-lg text-center cursor-pointer transition-all
                 ${disabled || uploading
                   ? 'border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed'
                   : 'border-blue-300 bg-blue-50 text-blue-600 hover:border-blue-400 hover:bg-blue-100'
@@ -258,7 +220,7 @@ export default function PhotoUpload({ onAnalysisComplete, disabled = false }: Ph
               Position your face in the frame • Good lighting recommended
             </div>
           </div>
-          <div className="flex justify-center space-x-4">
+          <div className="space-x-4">
             <button
               type="button"
               onClick={capturePhoto}
@@ -296,13 +258,6 @@ export default function PhotoUpload({ onAnalysisComplete, disabled = false }: Ph
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-md p-3">
           <p className="text-sm text-red-600">{error}</p>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            className="text-xs text-red-500 hover:text-red-700 mt-1"
-          >
-            Dismiss
-          </button>
         </div>
       )}
 

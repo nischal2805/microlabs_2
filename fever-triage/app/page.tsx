@@ -288,7 +288,7 @@ export default function Home() {
                         <li>Any situation where you feel your child needs immediate medical attention</li>
                       </ul>
                       <p className="mt-2 font-semibold text-red-700">
-                        In case of emergency, call your local emergency services (911 in the US) immediately.
+                        In case of emergency, call your local emergency services (108 in India) immediately.
                       </p>
                     </div>
                   </div>

@@ -19,7 +19,7 @@ Emergency departments worldwide face critical challenges:
 ## 💡 Solution
 
 An AI-powered triage system that provides **instant, evidence-based fever assessments** using:
-- ✅ OpenAI GPT-4 with medical training
+- ✅ Gemini with medical training
 - ✅ Clinical decision support protocols  
 - ✅ SIRS criteria for sepsis detection
 - ✅ Four-tier severity classification

@@ -17,6 +17,13 @@ dist/
 .env.test.local
 .env.production.local
 
+# Fever-backend secrets (keep local copies, do not commit)
+/fever-backend/.env
+/fever-backend/.env.local
+/fever-backend/.env.development.local
+/fever-backend/.env.production.local
+/fever-backend/.env.example
+/fever-backend/serviceAccountKey.json
 # Firebase
 serviceAccountKey.json
 *-firebase-adminsdk-*.json
